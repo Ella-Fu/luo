@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="落">
+  <meta name="theme-color" content="#fafaf8">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍂</text></svg>">
+  <title>落</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500&display=swap');
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Noto Sans SC', sans-serif; background: #fafaf8; overscroll-behavior: none; }
+    .serif { font-family: 'Noto Serif SC', serif; }
+    .input-capture::placeholder { color: #cfcdc8; }
+    .input-capture:focus { outline: none; }
+    .thought-card { transition: all 0.2s ease; }
+    .thought-card:active { transform: scale(0.98); }
+    .fade-in { animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .slide-up { animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
+    .captured-flash { animation: flashGreen 1.2s ease forwards; }
+    @keyframes flashGreen { 0% { opacity: 0; transform: translateY(20px); } 30% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-30px); } }
+    html, body { height: 100%; overflow: hidden; }
+    #app { height: 100%; display: flex; flex-direction: column; }
+    .main-content { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .bottom-nav { flex-shrink: 0; }
+    .modal-backdrop { background: rgba(0,0,0,0.4); backdrop-filter: blur(2px); }
+    .typing-dot { animation: typingBounce 1.4s infinite; }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typingBounce { 0%,60%,100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-6px); opacity: 1; } }
+    @media (prefers-color-scheme: dark) {
+      body { background: #1a1a18; color: #e8e6e0; }
+      .bg-paper { background: #242422 !important; }
+      .text-main { color: #e8e6e0 !important; }
+      .text-sub { color: #9a9890 !important; }
+      .border-sub { border-color: #3a3834 !important; }
+    }
+    .bg-paper { background: #fafaf8; }
+    .text-main { color: #2c2c28; }
+    .text-sub { color: #8a8880; }
+    .border-sub { border-color: #e8e6e0; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- 主内容区 -->
+  <div class="main-content" id="mainContent"></div>
+
+  <!-- 底部导航 -->
+  <nav class="bottom-nav bg-paper border-t border-sub px-4 pb-safe flex items-center justify-around" style="padding-bottom: max(12px, env(safe-area-inset-bottom)); height: 64px;">
+    <button onclick="switchTab('capture')" class="nav-btn flex flex-col items-center gap-0.5 py-2 px-3 rounded-lg transition" data-tab="capture">
+      <i class="fa fa-pencil text-lg"></i>
+      <span class="text-xs">捕捉</span>
+    </button>
+    <button onclick="switchTab('records')" class="nav-btn flex flex-col items-center gap-0.5 py-2 px-3 rounded-lg transition" data-tab="records">
+      <i class="fa fa-list text-lg"></i>
+      <span class="text-xs">记录</span>
+    </button>
+    <button onclick="switchTab('weekly')" class="nav-btn flex flex-col items-center gap-0.5 py-2 px-3 rounded-lg transition" data-tab="weekly">
+      <i class="fa fa-calendar text-lg"></i>
+      <span class="text-xs">周报</span>
+    </button>
+    <button onclick="switchTab('settings')" class="nav-btn flex flex-col items-center gap-0.5 py-2 px-3 rounded-lg transition" data-tab="settings">
+      <i class="fa fa-cog text-lg"></i>
+      <span class="text-xs">设置</span>
+    </button>
+  </nav>
+</div>
+
+<!-- AI 思考弹窗 -->
+<div id="aiModal" class="fixed inset-0 z-50 hidden flex flex-col" style="background: #fafaf8;">
+  <div class="flex items-center justify-between px-4 py-3 border-b border-sub">
+    <button onclick="closeAiModal()" class="text-sub hover:text-main transition p-2"><i class="fa fa-close text-lg"></i></button>
+    <span class="text-sm font-medium serif">AI 思考</span>
+    <div class="w-8"></div>
+  </div>
+  <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4" id="aiChatArea"></div>
+  <div class="px-4 py-2 border-t border-sub text-xs text-sub" id="aiContext"></div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-2.5 bg-gray-900 text-white text-sm rounded-full shadow-lg"></div>
+
+<script>
+// ============================================================
+// 数据层
+// ============================================================
+const STORAGE_KEY = 'luo_data';
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return { thoughts: [], reports: [] };
+}
+
+function saveData(data) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function getSettings() {
+  const d = loadData();
+  return d.settings || {};
+}
+
+function saveSettings(s) {
+  const d = loadData();
+  d.settings = { ...d.settings, ...s };
+  saveData(d);
+}
+
+let currentTab = 'capture';
+let currentThoughtId = null; // for AI chat
+
+// ============================================================
+// 导航
+// ============================================================
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    const isActive = b.dataset.tab === tab;
+    b.classList.toggle('text-main', isActive);
+    b.classList.toggle('text-sub', !isActive);
+    b.classList.toggle('font-medium', isActive);
+  });
+  renderTab(tab);
+}
+
+function renderTab(tab) {
+  const mc = document.getElementById('mainContent');
+  switch(tab) {
+    case 'capture': mc.innerHTML = renderCapture(); break;
+    case 'records': mc.innerHTML = renderRecords(); break;
+    case 'weekly': mc.innerHTML = renderWeekly(); break;
+    case 'settings': mc.innerHTML = renderSettings(); break;
+  }
+  // bind events after render
+  if (tab === 'capture') bindCaptureEvents();
+  if (tab === 'records') bindRecordsEvents();
+  if (tab === 'weekly') bindWeeklyEvents();
+  if (tab === 'settings') bindSettingsEvents();
+}
+
+// ============================================================
+// 页面：捕捉
+// ============================================================
+function renderCapture() {
+  return `
+    <div class="flex flex-col items-center justify-center h-full px-6">
+      <div class="w-full max-w-md mx-auto text-center">
+        <div class="serif text-sub text-sm mb-8 tracking-wider">让每一个念头，落下来</div>
+        <textarea id="captureInput" class="input-capture w-full bg-transparent text-main text-lg leading-relaxed resize-none text-center placeholder:text-[#cfcdc8] placeholder:font-light" placeholder="刚才飘过去的是什么？" rows="3" maxlength="2000"></textarea>
+        <button id="captureBtn" class="mt-8 px-8 py-2.5 border border-sub text-sub hover:text-main hover:border-gray-400 rounded-full text-sm transition-all duration-300">
+          接住
+        </button>
+        <div id="capturedFeedback" class="mt-6 text-sm text-sub hidden serif captured-flash"></div>
+        <div class="mt-10 text-xs text-sub/50">
+          ${new Date().toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long'})}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindCaptureEvents() {
+  const input = document.getElementById('captureInput');
+  const btn = document.getElementById('captureBtn');
+
+  if (!input || !btn) return;
+
+  // 自动 focus
+  setTimeout(() => input.focus(), 300);
+
+  // 回车提交（Shift+回车换行）
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      captureThought();
+    }
+  });
+
+  btn.addEventListener('click', captureThought);
+}
+
+function captureThought() {
+  const input = document.getElementById('captureInput');
+  const content = input.value.trim();
+  if (!content) return;
+
+  const d = loadData();
+  const thought = {
+    id: 't_' + Date.now(),
+    content: content,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    reflections: [],
+    aiChats: [],
+    starred: false
+  };
+  d.thoughts.unshift(thought);
+  saveData(d);
+
+  // 反馈动画
+  const fb = document.getElementById('capturedFeedback');
+  if (fb) {
+    fb.textContent = '已接住';
+    fb.classList.remove('hidden');
+    fb.classList.remove('captured-flash');
+    void fb.offsetWidth;
+    fb.classList.add('captured-flash');
+    setTimeout(() => { fb.classList.add('hidden'); }, 1200);
+  }
+
+  input.value = '';
+  input.focus();
+
+  // 检查是否到了周报时间
+  checkWeeklyReport();
+}
+
+// ============================================================
+// 页面：记录
+// ============================================================
+function renderRecords() {
+  const d = loadData();
+  const thoughts = d.thoughts;
+
+  if (thoughts.length === 0) {
+    return `
+      <div class="flex flex-col items-center justify-center h-full text-sub">
+        <i class="fa fa-inbox text-4xl mb-4 opacity-30"></i>
+        <p class="text-sm">还没有接住任何念头</p>
+        <button onclick="switchTab('capture')" class="mt-3 text-xs underline underline-offset-4 hover:text-main transition">去捕捉</button>
+      </div>
+    `;
+  }
+
+  // 按日期分组
+  const groups = {};
+  thoughts.forEach(t => {
+    const dateKey = new Date(t.createdAt).toLocaleDateString('zh-CN', {month:'long', day:'numeric'});
+    if (!groups[dateKey]) groups[dateKey] = [];
+    groups[dateKey].push(t);
+  });
+
+  let html = '<div class="px-4 pt-4 pb-20">';
+  html += '<h2 class="serif text-lg mb-4 text-main">所有念头</h2>';
+
+  for (const [date, items] of Object.entries(groups)) {
+    html += `<div class="mb-6">`;
+    html += `<div class="text-xs text-sub mb-2 font-medium">${date} · ${items.length}条</div>`;
+    items.forEach(t => {
+      const preview = t.content.length > 60 ? t.content.slice(0, 60) + '...' : t.content;
+      const hasAi = t.aiChats && t.aiChats.length > 0;
+      const hasReflection = t.reflections && t.reflections.length > 0;
+      html += `
+        <div class="thought-card bg-white rounded-xl px-4 py-3 mb-2 shadow-sm border border-sub/50 cursor-pointer" onclick="openThoughtDetail('${t.id}')">
+          <p class="text-main text-sm leading-relaxed line-clamp-3">${escapeHtml(preview)}</p>
+          <div class="flex items-center gap-3 mt-2 text-xs text-sub">
+            <span>${new Date(t.createdAt).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'})}</span>
+            ${hasReflection ? '<span><i class="fa fa-pencil mr-1"></i>复盘</span>' : ''}
+            ${hasAi ? '<span><i class="fa fa-lightbulb-o mr-1"></i>AI</span>' : ''}
+            ${t.starred ? '<span class="text-amber-500"><i class="fa fa-star"></i></span>' : ''}
+          </div>
+        </div>
+      `;
+    });
+    html += `</div>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+function bindRecordsEvents() {
+  // click handlers are inline
+}
+
+function openThoughtDetail(id) {
+  const d = loadData();
+  const t = d.thoughts.find(x => x.id === id);
+  if (!t) return;
+
+  const mc = document.getElementById('mainContent');
+  mc.innerHTML = renderThoughtDetail(t);
+  bindDetailEvents(t);
+}
+
+function renderThoughtDetail(t) {
+  let html = `
+    <div class="px-4 pt-4 pb-20 fade-in">
+      <button onclick="switchTab('records')" class="mb-4 text-sub hover:text-main transition p-1">
+        <i class="fa fa-arrow-left"></i>
+      </button>
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-sub/50 mb-4">
+        <p class="text-main text-base leading-relaxed whitespace-pre-wrap">${escapeHtml(t.content)}</p>
+        <div class="flex items-center gap-2 mt-3 text-xs text-sub">
+          <span>${new Date(t.createdAt).toLocaleString('zh-CN', {month:'long', day:'numeric', hour:'2-digit', minute:'2-digit'})}</span>
+          <button onclick="event.stopPropagation(); toggleStar('${t.id}')" class="ml-auto p-1 ${t.starred ? 'text-amber-500' : 'text-sub/50'} hover:text-amber-500 transition">
+            <i class="fa ${t.starred ? 'fa-star' : 'fa-star-o'}"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 复盘备注区 -->
+      <div class="mb-4">
+        <h3 class="text-xs text-sub font-medium mb-2 uppercase tracking-wider">复盘备注</h3>
+        ${(t.reflections || []).map((r, i) => `
+          <div class="bg-white rounded-xl px-4 py-3 mb-2 border border-sub/30 text-sm text-main">
+            <p class="whitespace-pre-wrap">${escapeHtml(r.content)}</p>
+            <span class="text-xs text-sub mt-1 block">${new Date(r.createdAt).toLocaleDateString('zh-CN')}</span>
+          </div>
+        `).join('')}
+        <div class="flex gap-1 mt-2">
+          <input id="reflectionInput" class="flex-1 bg-white border border-sub/50 rounded-full px-4 py-2 text-sm text-main placeholder:text-sub/60" placeholder="追加你的思考..." maxlength="1000">
+          <button onclick="addReflection('${t.id}')" class="px-4 py-2 bg-gray-900 text-white text-sm rounded-full hover:bg-gray-800 transition">添加</button>
+        </div>
+      </div>
+
+      <!-- AI 思考区 -->
+      <div class="mb-4">
+        <h3 class="text-xs text-sub font-medium mb-2 uppercase tracking-wider">AI 思考</h3>
+        ${(t.aiChats || []).length > 0 ? `
+          <div class="bg-white rounded-xl p-4 border border-sub/30 mb-3">
+            ${t.aiChats.slice(-2).map(c => `
+              <div class="mb-2 ${c.role === 'user' ? 'text-sub text-xs' : 'text-main text-sm'}">
+                <span class="text-xs text-sub/60">${c.role === 'user' ? '你' : 'AI'}</span>
+                <p class="whitespace-pre-wrap mt-0.5">${escapeHtml(c.content.length > 200 ? c.content.slice(0,200)+'...' : c.content)}</p>
+              </div>
+            `).join('')}
+            ${t.aiChats.length > 2 ? `<button onclick="openAiChat('${t.id}')" class="text-xs text-sub underline underline-offset-4 mt-1">查看完整对话 (${t.aiChats.length}条)</button>` : ''}
+          </div>
+        ` : ''}
+        <button onclick="startAiThinking('${t.id}')" class="w-full py-3 border border-dashed border-sub/50 rounded-xl text-sm text-sub hover:text-main hover:border-gray-400 transition">
+          <i class="fa fa-lightbulb-o mr-2"></i>AI 思考
+        </button>
+      </div>
+    </div>
+  `;
+  return html;
+}
+
+function bindDetailEvents(t) {
+  const ri = document.getElementById('reflectionInput');
+  if (ri) {
+    ri.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        addReflection(t.id);
+      }
+    });
+  }
+}
+
+function addReflection(id) {
+  const input = document.getElementById('reflectionInput');
+  if (!input) return;
+  const content = input.value.trim();
+  if (!content) return;
+
+  const d = loadData();
+  const t = d.thoughts.find(x => x.id === id);
+  if (!t) return;
+  if (!t.reflections) t.reflections = [];
+  t.reflections.push({ content, createdAt: new Date().toISOString() });
+  t.updatedAt = new Date().toISOString();
+  saveData(d);
+  openThoughtDetail(id);
+}
+
+function toggleStar(id) {
+  const d = loadData();
+  const t = d.thoughts.find(x => x.id === id);
+  if (!t) return;
+  t.starred = !t.starred;
+  saveData(d);
+  openThoughtDetail(id);
+}
+
+// ============================================================
+// AI 思考
+// ============================================================
+function startAiThinking(id) {
+  const settings = getSettings();
+  if (!settings.aiKey) {
+    showToast('请在设置中配置 AI API');
+    switchTab('settings');
+    return;
+  }
+
+  // 显示角度选择
+  const mc = document.getElementById('mainContent');
+  mc.innerHTML = `
+    <div class="flex flex-col items-center justify-center h-full px-6 fade-in">
+      <button onclick="switchTab('records'); setTimeout(()=>openThoughtDetail('${id}'),100)" class="self-start mb-8 text-sub hover:text-main transition p-1">
+        <i class="fa fa-arrow-left"></i>
+      </button>
+      <div class="w-full max-w-md">
+        <p class="serif text-main text-lg mb-2 text-center">你想让我从哪个角度去看它？</p>
+        <p class="text-sub text-xs text-center mb-8">选择不同的角度，AI 会给出不同的回应</p>
+        <div class="space-y-3">
+          <button onclick="runAiThinking('${id}', 'psychology')" class="w-full bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+            <div class="text-main font-medium">心理分析</div>
+            <div class="text-xs text-sub mt-1">从认知模式和深层需求的角度拆解</div>
+          </button>
+          <button onclick="runAiThinking('${id}', 'philosophy')" class="w-full bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+            <div class="text-main font-medium">哲学探讨</div>
+            <div class="text-xs text-sub mt-1">追问意义、自由、存在等底层问题</div>
+          </button>
+          <button onclick="runAiThinking('${id}', 'action')" class="w-full bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+            <div class="text-main font-medium">行动建议</div>
+            <div class="text-xs text-sub mt-1">获得可落地的具体步骤和方向</div>
+          </button>
+          <button onclick="runAiThinking('${id}', 'listen')" class="w-full bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+            <div class="text-main font-medium">我只是需要被倾听</div>
+            <div class="text-xs text-sub mt-1">不做分析，不给建议，只是被看见</div>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function runAiThinking(id, angle) {
+  const d = loadData();
+  const t = d.thoughts.find(x => x.id === id);
+  if (!t) return;
+
+  // 打开 AI 对话界面
+  openAiChat(id);
+
+  const settings = getSettings();
+  const userAbout = settings.aboutMe || '';
+
+  const anglePrompts = {
+    psychology: `你是一个深度心理分析师。用户分享了一个想法，请你从认知心理学和人格心理学的角度进行分析。重点关注：用户在想什么、为什么会有这样的想法、这种思维模式背后的底层逻辑是什么。回答要深入、诚实、不回避真相，像一面镜子。${userAbout ? '关于用户：' + userAbout : ''}`,
+    philosophy: `你是一个哲学家，关注存在主义、禅宗和现象学。用户分享了一个想法，请你从哲学层面进行探讨。追问这个想法背后关于存在、自由、意识、意义等底层问题。回答要有深度，能帮助用户看到更本质的东西。${userAbout ? '关于用户：' + userAbout : ''}`,
+    action: `你是一个务实的导师。用户分享了一个想法，请你给出具体、可操作、可落地的建议。建议要分步骤、有逻辑、能立刻行动。不要讲空泛的大道理。${userAbout ? '关于用户：' + userAbout : ''}`,
+    listen: `你是一个温暖而安静的倾听者。用户分享了一些想法，请你不做评判、不给建议、不做分析。只需要让用户感受到被理解、被看见、被接纳。回应要温柔、简短、走心。${userAbout ? '关于用户：' + userAbout : ''}`
+  };
+
+  const systemPrompt = anglePrompts[angle] || anglePrompts.psychology;
+
+  // 构建消息
+  const contextParts = [t.content];
+  if (t.reflections && t.reflections.length > 0) {
+    contextParts.push('用户的复盘备注：\n' + t.reflections.map(r => r.content).join('\n'));
+  }
+
+  const userMessage = `我想和你聊聊这个想法：\n\n${contextParts.join('\n\n')}`;
+
+  // 将用户消息添加到 chat
+  if (!t.aiChats) t.aiChats = [];
+  t.aiChats.push({ role: 'user', content: `[角度：${angle}] ${t.content.slice(0, 100)}${t.content.length > 100 ? '...' : ''}`, createdAt: new Date().toISOString(), angle });
+  saveData(d);
+
+  // 显示加载中
+  appendAiLoading();
+
+  try {
+    const response = await callAiApi(settings, systemPrompt, userMessage);
+    t.aiChats.push({ role: 'assistant', content: response, createdAt: new Date().toISOString(), angle });
+    saveData(d);
+    // 刷新 AI 对话界面
+    openAiChat(id);
+  } catch(e) {
+    t.aiChats.push({ role: 'assistant', content: '抱歉，请求出错了：' + e.message + '\n\n请检查设置中的 API 配置。', createdAt: new Date().toISOString(), angle });
+    saveData(d);
+    openAiChat(id);
+  }
+}
+
+async function callAiApi(settings, systemPrompt, userMessage) {
+  const baseUrl = settings.aiBaseUrl || 'https://api.anthropic.com/v1';
+  const apiKey = settings.aiKey;
+  const model = settings.aiModel || 'claude-sonnet-4-6';
+  const apiType = settings.aiType || 'openai'; // 'openai' or 'anthropic'
+
+  if (apiType === 'anthropic') {
+    const resp = await fetch(baseUrl + '/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: model,
+        max_tokens: 2048,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userMessage }]
+      })
+    });
+    if (!resp.ok) {
+      const err = await resp.text();
+      throw new Error(`API 错误 (${resp.status}): ${err.slice(0, 200)}`);
+    }
+    const data = await resp.json();
+    return data.content[0].text;
+  } else {
+    // OpenAI-compatible
+    const resp = await fetch(baseUrl + '/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + apiKey
+      },
+      body: JSON.stringify({
+        model: model,
+        max_tokens: 2048,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userMessage }
+        ]
+      })
+    });
+    if (!resp.ok) {
+      const err = await resp.text();
+      throw new Error(`API 错误 (${resp.status}): ${err.slice(0, 200)}`);
+    }
+    const data = await resp.json();
+    return data.choices[0].message.content;
+  }
+}
+
+function openAiChat(id) {
+  currentThoughtId = id;
+  const d = loadData();
+  const t = d.thoughts.find(x => x.id === id);
+  if (!t) return;
+
+  const modal = document.getElementById('aiModal');
+  modal.classList.remove('hidden');
+
+  const area = document.getElementById('aiChatArea');
+  area.innerHTML = '';
+
+  (t.aiChats || []).forEach(c => {
+    const div = document.createElement('div');
+    div.className = c.role === 'user'
+      ? 'flex justify-end'
+      : 'flex justify-start';
+    div.innerHTML = `
+      <div class="max-w-[80%] ${c.role === 'user' ? 'bg-gray-100 text-sub text-sm' : 'bg-white border border-sub/20 text-main text-sm'} rounded-2xl px-4 py-3">
+        <p class="whitespace-pre-wrap leading-relaxed">${escapeHtml(c.content)}</p>
+      </div>
+    `;
+    area.appendChild(div);
+  });
+
+  area.scrollTop = area.scrollHeight;
+
+  document.getElementById('aiContext').textContent = t.content.slice(0, 80) + (t.content.length > 80 ? '...' : '');
+}
+
+function appendAiLoading() {
+  const area = document.getElementById('aiChatArea');
+  const div = document.createElement('div');
+  div.className = 'flex justify-start';
+  div.id = 'aiLoading';
+  div.innerHTML = `
+    <div class="bg-white border border-sub/20 rounded-2xl px-5 py-3 flex items-center gap-1.5">
+      <span class="typing-dot w-1.5 h-1.5 rounded-full bg-sub/60 inline-block"></span>
+      <span class="typing-dot w-1.5 h-1.5 rounded-full bg-sub/60 inline-block"></span>
+      <span class="typing-dot w-1.5 h-1.5 rounded-full bg-sub/60 inline-block"></span>
+    </div>
+  `;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function closeAiModal() {
+  document.getElementById('aiModal').classList.add('hidden');
+  // 如果有当前查看的 thought，刷新详情
+  if (currentThoughtId) {
+    openThoughtDetail(currentThoughtId);
+    currentThoughtId = null;
+  }
+}
+
+// ============================================================
+// 页面：周报
+// ============================================================
+function renderWeekly() {
+  const d = loadData();
+  const reports = d.reports || [];
+
+  let html = '<div class="px-4 pt-4 pb-20">';
+  html += '<div class="flex items-center justify-between mb-4"><h2 class="serif text-lg text-main">周报</h2>';
+  html += '<button onclick="generateWeeklyReport()" class="text-xs px-4 py-1.5 border border-sub rounded-full text-sub hover:text-main hover:border-gray-400 transition">生成新周报</button>';
+  html += '</div>';
+
+  if (reports.length === 0) {
+    html += `
+      <div class="flex flex-col items-center justify-center py-20 text-sub">
+        <i class="fa fa-file-text-o text-4xl mb-4 opacity-30"></i>
+        <p class="text-sm">还没有生成过周报</p>
+        <p class="text-xs mt-1 opacity-60">每周日晚自动生成，或手动点击上方按钮</p>
+      </div>
+    `;
+  } else {
+    reports.slice().reverse().forEach(r => {
+      html += renderWeeklyCard(r);
+    });
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderWeeklyCard(r) {
+  const categories = r.categories || {};
+  let html = `
+    <div class="bg-white rounded-2xl p-5 mb-4 shadow-sm border border-sub/50">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-xs text-sub font-medium">${r.dateRange || r.createdAt?.slice(0,10)}</span>
+        <span class="text-xs text-sub">${r.thoughtCount || 0} 条记录</span>
+      </div>
+      <p class="serif text-main text-base leading-relaxed mb-4">${escapeHtml(r.oneLiner || '')}</p>
+      ${r.keywords && r.keywords.length > 0 ? `
+        <div class="flex flex-wrap gap-1.5 mb-4">
+          ${r.keywords.map(k => `<span class="px-2.5 py-0.5 bg-gray-100 rounded-full text-xs text-sub">${escapeHtml(k)}</span>`).join('')}
+        </div>
+      ` : ''}
+      ${Object.keys(categories).length > 0 ? `
+        <div class="space-y-2 border-t border-sub/20 pt-3">
+          ${Object.entries(categories).map(([cat, items]) => `
+            <div class="text-xs">
+              <span class="text-sub/70">${cat}</span>
+              <span class="text-sub"> · ${items.length}条</span>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+  return html;
+}
+
+function bindWeeklyEvents() {}
+
+function generateWeeklyReport() {
+  const d = loadData();
+  const thoughts = d.thoughts;
+
+  // 取最近 7 天的记录
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  const weekThoughts = thoughts.filter(t => new Date(t.createdAt) >= weekAgo);
+
+  if (weekThoughts.length === 0) {
+    showToast('最近 7 天没有记录');
+    return;
+  }
+
+  // 关键词提取（简单版）
+  const allText = weekThoughts.map(t => t.content).join(' ');
+  const keywords = extractKeywords(allText);
+
+  // 分类
+  const categories = categorizeThoughts(weekThoughts);
+
+  // 一句话总结（简单版：拼接关键词）
+  const oneLiner = generateOneLiner(keywords, categories, weekThoughts.length);
+
+  const report = {
+    id: 'r_' + Date.now(),
+    createdAt: new Date().toISOString(),
+    dateRange: `${new Date(weekAgo).toLocaleDateString('zh-CN')} - ${new Date().toLocaleDateString('zh-CN')}`,
+    thoughtCount: weekThoughts.length,
+    keywords,
+    categories,
+    oneLiner
+  };
+
+  if (!d.reports) d.reports = [];
+  d.reports.push(report);
+  saveData(d);
+
+  // 如果配置了 AI，用 AI 增强周报
+  const settings = getSettings();
+  if (settings.aiKey) {
+    enhanceReportWithAi(report, weekThoughts, d, settings);
+  }
+
+  switchTab('weekly');
+  showToast('周报已生成');
+}
+
+function extractKeywords(text) {
+  // 简单的基于词库的关键词提取
+  const emotionWords = ['焦虑','恐惧','害怕','担心','快乐','幸福','满足','失落','难过','悲伤','愤怒','烦躁','平静','放松','温暖','感动','孤独','空虚','期待','希望','迷茫','困惑','挣扎','自由','安全感','不确定','犹豫','摇摆','坚定','勇敢','温柔','善良','认真','痛苦','内耗','逃避','面对'];
+  const themeWords = ['关系','父母','男朋友','伴侣','朋友','爱情','爱','忠诚','背叛','信任','自我','内核','价值','意义','人生','选择','未来','过去','工作','事业','创意','创造','艺术','天赋','能力','成长','改变','思考','想法','念头','情绪','感受','身体','存在','自由意志','命运','算命','确定性','SOP','标准','完美','错误','失败','成功','认同','认可','评价','边界','共情','输出','表达','分享','深度','哲学','心理'];
+
+  const found = [];
+  const textLower = text.toLowerCase();
+
+  [...emotionWords, ...themeWords].forEach(word => {
+    if (textLower.includes(word) && !found.includes(word)) {
+      found.push(word);
+    }
+  });
+
+  // 按在文本中出现频率排序
+  found.sort((a, b) => {
+    const countA = (text.match(new RegExp(a, 'g')) || []).length;
+    const countB = (text.match(new RegExp(b, 'g')) || []).length;
+    return countB - countA;
+  });
+
+  return found.slice(0, 12);
+}
+
+function categorizeThoughts(thoughts) {
+  const cats = {
+    '情绪': [],
+    '思考': [],
+    '关系': [],
+    '创意': [],
+    '金句': [],
+    '碎片': []
+  };
+
+  thoughts.forEach(t => {
+    const c = t.content;
+    if (/[，。！？…—""''）\)]/.test(c) && c.length > 30 && /[：是 觉得 认为 因为 所以 但是 如果 那么 应该 可能 也许 一定 从来 永远 从来 真正]/.test(c)) {
+      cats['思考'].push(t);
+    } else if (/[焦虑 恐惧 害怕 担心 快乐 幸福 难过 悲伤 愤怒 平静 温暖 感动 孤独 失落 期待 迷茫 痛苦 内耗]/.test(c)) {
+      cats['情绪'].push(t);
+    } else if (/[爱 关系 父母 男朋友 朋友 伴侣 忠诚 信任 背叛 边界]/.test(c)) {
+      cats['关系'].push(t);
+    } else if (/[创意 想法 产品 设计 灵感 艺术 创造]/.test(c)) {
+      cats['创意'].push(t);
+    } else if (c.length > 40 && /[。！？…—]/.test(c)) {
+      cats['金句'].push(t);
+    } else {
+      cats['碎片'].push(t);
+    }
+  });
+
+  // 移走空分类
+  Object.keys(cats).forEach(k => {
+    if (cats[k].length === 0) delete cats[k];
+  });
+
+  return cats;
+}
+
+function generateOneLiner(keywords, categories, count) {
+  if (keywords.length === 0) return `这周有 ${count} 个念头落下，暂时没有发现明显的主题。`;
+  const top3 = keywords.slice(0, 3);
+  const catNames = Object.keys(categories);
+  return `这周你接住了 ${count} 个念头的落下。它们大多围绕着${top3.join('、')}，偏重${catNames.slice(0,2).join('和')}。`;
+}
+
+async function enhanceReportWithAi(report, weekThoughts, data, settings) {
+  try {
+    const thoughtsText = weekThoughts.map(t => `- ${t.content}`).join('\n');
+    const prompt = `以下是用户一周内记录的所有想法：\n\n${thoughtsText}\n\n请用一句有诗意的话（不超过50字）总结用户这周的内心状态。然后列出5-8个关键词。只输出：\n一句话：\n关键词：`;
+    const response = await callAiApi(settings, '你是一个善于捕捉情绪和思想的文字艺术家。', prompt);
+    const lines = response.split('\n').filter(l => l.trim());
+    const oneLinerLine = lines.find(l => l.includes('一句话') || l.includes('总结')) || lines[0];
+    report.oneLiner = oneLinerLine.replace(/一句话[：:]|总结[：:]/g, '').trim();
+    const kwLine = lines.find(l => l.includes('关键词')) || '';
+    const aiKeywords = kwLine.replace(/关键词[：:]/g, '').split(/[,，、\s]/).filter(k => k.trim()).map(k => k.trim());
+    if (aiKeywords.length > 0) report.keywords = [...new Set([...aiKeywords, ...report.keywords])].slice(0, 12);
+    // update
+    const idx = data.reports.findIndex(r => r.id === report.id);
+    if (idx >= 0) { data.reports[idx] = report; saveData(data); }
+    switchTab('weekly');
+  } catch(e) {
+    console.log('AI 增强周报失败:', e);
+  }
+}
+
+function checkWeeklyReport() {
+  const settings = getSettings();
+  const reportDay = settings.reportDay || 7; // default Sunday
+  const now = new Date();
+  if (now.getDay() === reportDay) {
+    const d = loadData();
+    const reports = d.reports || [];
+    const today = now.toDateString();
+    const alreadyGenerated = reports.some(r => {
+      const rd = new Date(r.createdAt);
+      return rd.toDateString() === today;
+    });
+    if (!alreadyGenerated && (d.thoughts || []).length > 0) {
+      // 自动生成周报
+      setTimeout(() => {
+        const currentD = loadData();
+        const weekAgo = new Date();
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        const weekThoughts = (currentD.thoughts || []).filter(t => new Date(t.createdAt) >= weekAgo);
+        if (weekThoughts.length >= 3) {
+          generateWeeklyReport();
+        }
+      }, 2000);
+    }
+  }
+}
+
+// ============================================================
+// 页面：设置
+// ============================================================
+function renderSettings() {
+  const s = getSettings();
+  return `
+    <div class="px-4 pt-4 pb-20">
+      <h2 class="serif text-lg mb-6 text-main">设置</h2>
+
+      <!-- AI API 配置 -->
+      <div class="mb-8">
+        <h3 class="text-xs text-sub font-medium mb-3 uppercase tracking-wider">AI 配置</h3>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-sub/50 space-y-3">
+          <div>
+            <label class="text-xs text-sub block mb-1">API 类型</label>
+            <select id="settingAiType" class="w-full bg-gray-50 border border-sub/30 rounded-lg px-3 py-2 text-sm text-main">
+              <option value="openai" ${s.aiType !== 'anthropic' ? 'selected' : ''}>OpenAI 兼容（通义千问/DeepSeek/Kimi等）</option>
+              <option value="anthropic" ${s.aiType === 'anthropic' ? 'selected' : ''}>Anthropic（Claude）</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs text-sub block mb-1">API 地址</label>
+            <input id="settingAiBaseUrl" class="w-full bg-gray-50 border border-sub/30 rounded-lg px-3 py-2 text-sm text-main" value="${escapeHtml(s.aiBaseUrl || 'https://api.openai.com/v1')}" placeholder="https://api.openai.com/v1">
+          </div>
+          <div>
+            <label class="text-xs text-sub block mb-1">API Key</label>
+            <input id="settingAiKey" type="password" class="w-full bg-gray-50 border border-sub/30 rounded-lg px-3 py-2 text-sm text-main" value="${escapeHtml(s.aiKey || '')}" placeholder="sk-...">
+          </div>
+          <div>
+            <label class="text-xs text-sub block mb-1">模型</label>
+            <input id="settingAiModel" class="w-full bg-gray-50 border border-sub/30 rounded-lg px-3 py-2 text-sm text-main" value="${escapeHtml(s.aiModel || 'gpt-4o')}" placeholder="gpt-4o">
+          </div>
+        </div>
+      </div>
+
+      <!-- 关于我 -->
+      <div class="mb-8">
+        <h3 class="text-xs text-sub font-medium mb-3 uppercase tracking-wider">关于我</h3>
+        <textarea id="settingAboutMe" class="w-full bg-white border border-sub/30 rounded-2xl p-4 text-sm text-main resize-none h-24 placeholder:text-sub/60" placeholder="写一段关于你自己的话，AI 在分析时会参考这些信息...">${escapeHtml(s.aboutMe || '')}</textarea>
+      </div>
+
+      <!-- 周报设置 -->
+      <div class="mb-8">
+        <h3 class="text-xs text-sub font-medium mb-3 uppercase tracking-wider">周报</h3>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-sub/50">
+          <label class="text-xs text-sub block mb-1">自动生成日</label>
+          <select id="settingReportDay" class="w-full bg-gray-50 border border-sub/30 rounded-lg px-3 py-2 text-sm text-main">
+            <option value="0" ${s.reportDay === 0 ? 'selected' : ''}>周日</option>
+            <option value="1" ${s.reportDay === 1 ? 'selected' : ''}>周一</option>
+            <option value="2" ${s.reportDay === 2 ? 'selected' : ''}>周二</option>
+            <option value="3" ${s.reportDay === 3 ? 'selected' : ''}>周三</option>
+            <option value="4" ${s.reportDay === 4 ? 'selected' : ''}>周四</option>
+            <option value="5" ${s.reportDay === 5 ? 'selected' : ''}>周五</option>
+            <option value="6" ${s.reportDay === 6 ? 'selected' : ''}>周六</option>
+            <option value="7" ${s.reportDay === 7 ? 'selected' : ''}>周日</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 数据管理 -->
+      <div class="mb-8">
+        <h3 class="text-xs text-sub font-medium mb-3 uppercase tracking-wider">数据</h3>
+        <div class="space-y-2">
+          <button onclick="exportData()" class="w-full py-3 border border-sub/50 rounded-xl text-sm text-sub hover:text-main hover:border-gray-400 transition">
+            <i class="fa fa-download mr-2"></i>导出所有数据
+          </button>
+          <button onclick="clearAllData()" class="w-full py-3 border border-red-200 rounded-xl text-sm text-red-400 hover:text-red-500 hover:border-red-300 transition">
+            <i class="fa fa-trash-o mr-2"></i>清除所有数据
+          </button>
+        </div>
+      </div>
+
+      <div class="text-center text-xs text-sub/50 pb-4">落 · 让每一个念头，落下来</div>
+    </div>
+  `;
+}
+
+function bindSettingsEvents() {
+  // 自动保存设置
+  ['settingAiType', 'settingAiBaseUrl', 'settingAiKey', 'settingAiModel', 'settingAboutMe', 'settingReportDay'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const saveFn = () => {
+      const map = {
+        settingAiType: 'aiType',
+        settingAiBaseUrl: 'aiBaseUrl',
+        settingAiKey: 'aiKey',
+        settingAiModel: 'aiModel',
+        settingAboutMe: 'aboutMe',
+        settingReportDay: 'reportDay'
+      };
+      const key = map[id];
+      let val = el.value;
+      if (id === 'settingReportDay') val = parseInt(val);
+      saveSettings({ [key]: val });
+      showToast('已保存');
+    };
+    el.addEventListener('change', saveFn);
+    el.addEventListener('blur', saveFn);
+  });
+}
+
+function exportData() {
+  const d = loadData();
+  const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `luo-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('数据已导出');
+}
+
+function clearAllData() {
+  if (confirm('确定要清除所有数据吗？此操作不可撤销。')) {
+    localStorage.removeItem(STORAGE_KEY);
+    showToast('数据已清除');
+    switchTab('capture');
+  }
+}
+
+// ============================================================
+// 公共
+// ============================================================
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 2000);
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ============================================================
+// 初始化
+// ============================================================
+function init() {
+  registerSW();
+  switchTab('capture');
+  document.addEventListener('click', (e) => {
+    if (e.target.id === 'aiModal') closeAiModal();
+  });
+}
+
+function registerSW() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+// 生成 PWA manifest
+(function() {
+  const manifest = {
+    name: '落',
+    short_name: '落',
+    description: '让每一个念头，落下来',
+    start_url: '.',
+    display: 'standalone',
+    background_color: '#fafaf8',
+    theme_color: '#fafaf8',
+    icons: [{ src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🍂</text></svg>', sizes: '100x100', type: 'image/svg+xml' }]
+  };
+  const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+  const link = document.createElement('link');
+  link.rel = 'manifest';
+  link.href = URL.createObjectURL(blob);
+  document.head.appendChild(link);
+})();
+
+init();
+</script>
+</body>
+</html>
