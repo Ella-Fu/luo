@@ -67,6 +67,10 @@
       <i class="fa fa-calendar text-lg"></i>
       <span class="text-xs">周报</span>
     </button>
+    <button onclick="switchTab('emergency')" class="nav-btn flex flex-col items-center gap-0.5 py-2 px-3 rounded-lg transition" data-tab="emergency">
+      <i class="fa fa-heartbeat text-lg"></i>
+      <span class="text-xs">应急</span>
+    </button>
     <button onclick="switchTab('settings')" class="nav-btn flex flex-col items-center gap-0.5 py-2 px-3 rounded-lg transition" data-tab="settings">
       <i class="fa fa-cog text-lg"></i>
       <span class="text-xs">设置</span>
@@ -140,6 +144,7 @@ function renderTab(tab) {
     case 'capture': mc.innerHTML = renderCapture(); break;
     case 'records': mc.innerHTML = renderRecords(); break;
     case 'weekly': mc.innerHTML = renderWeekly(); break;
+    case 'emergency': mc.innerHTML = renderEmergency(); break;
     case 'settings': mc.innerHTML = renderSettings(); break;
   }
   // bind events after render
@@ -164,6 +169,7 @@ function renderCapture() {
         <div id="capturedFeedback" class="mt-6 text-sm text-sub hidden serif captured-flash"></div>
         <div class="mt-10 text-xs text-sub/50">
           ${new Date().toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long'})}
+          <span class="ml-2">· 今日已接住 <span id="todayCount" class="font-medium text-sub">0</span> 个念头</span>
         </div>
       </div>
     </div>
@@ -175,6 +181,9 @@ function bindCaptureEvents() {
   const btn = document.getElementById('captureBtn');
 
   if (!input || !btn) return;
+
+  // 更新今日计数
+  updateTodayCount();
 
   // 自动 focus
   setTimeout(() => input.focus(), 300);
@@ -188,6 +197,15 @@ function bindCaptureEvents() {
   });
 
   btn.addEventListener('click', captureThought);
+}
+
+function updateTodayCount() {
+  const el = document.getElementById('todayCount');
+  if (!el) return;
+  const d = loadData();
+  const today = new Date().toDateString();
+  const count = (d.thoughts || []).filter(t => new Date(t.createdAt).toDateString() === today).length;
+  el.textContent = count;
 }
 
 function captureThought() {
@@ -221,9 +239,153 @@ function captureThought() {
 
   input.value = '';
   input.focus();
+  updateTodayCount();
 
   // 检查是否到了周报时间
   checkWeeklyReport();
+}
+
+// ============================================================
+// 页面：应急卡片（恐慌急救）
+// ============================================================
+function renderEmergency() {
+  const d = loadData();
+  const today = new Date().toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long'});
+
+  let html = '<div class="px-4 pt-4 pb-20 fade-in">';
+  html += `<div class="text-xs text-sub mb-2">${today}</div>`;
+  html += '<h2 class="serif text-lg mb-1 text-main">应急卡片</h2>';
+  html += '<p class="text-xs text-sub mb-6">恐慌发作时，照着做，不需要靠脑子记</p>';
+
+  // 核心快捷按钮
+  html += `
+    <div class="grid grid-cols-2 gap-2 mb-6">
+      <button onclick="emergencyStep('ground')" class="bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+        <div class="text-main font-medium text-sm"><i class="fa fa-hand-paper-o mr-1.5 text-sub"></i>身体接地</div>
+        <div class="text-xs text-sub mt-1">脚踩地 · 摸实物 · 摸冷水</div>
+      </button>
+      <button onclick="emergencyStep('archive')" class="bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+        <div class="text-main font-medium text-sm"><i class="fa fa-archive mr-1.5 text-sub"></i>归档</div>
+        <div class="text-xs text-sub mt-1">念头来过 → 不管它 → 继续走</div>
+      </button>
+      <button onclick="emergencyStep('breathe')" class="bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+        <div class="text-main font-medium text-sm"><i class="fa fa-circle-o mr-1.5 text-sub"></i>478 呼吸</div>
+        <div class="text-xs text-sub mt-1">吸气4秒·屏息7秒·呼气8秒</div>
+      </button>
+      <button onclick="emergencyStep('good')" class="bg-white border border-sub/50 rounded-2xl p-4 text-left hover:border-gray-400 transition thought-card">
+        <div class="text-main font-medium text-sm"><i class="fa fa-heart-o mr-1.5 text-sub"></i>好回忆</div>
+        <div class="text-xs text-sub mt-1">调出一个你们开心的画面</div>
+      </button>
+    </div>
+  `;
+
+  // 恐慌应急流程
+  html += `
+    <div class="bg-white rounded-2xl p-5 mb-4 shadow-sm border border-sub/50">
+      <h3 class="text-sm font-medium text-main mb-3">恐慌发作应急流程</h3>
+      <div class="space-y-3 text-sm">
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-xs text-sub flex-shrink-0">1</span>
+          <div>
+            <p class="text-main font-medium">认出它</p>
+            <p class="text-xs text-sub">在心里说"哦，是你。我的老保镖又响了。"</p>
+          </div>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-xs text-sub flex-shrink-0">2</span>
+          <div>
+            <p class="text-main font-medium">身体先于脑子</p>
+            <p class="text-xs text-sub">脚用力踩地 · 手抓实物 · 感受温度</p>
+          </div>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-xs text-sub flex-shrink-0">3</span>
+          <div>
+            <p class="text-main font-medium">归档 · 不动</p>
+            <p class="text-xs text-sub">"归档了。" 不做任何动作。不发消息。不算命。不刷视频。</p>
+          </div>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-xs text-sub flex-shrink-0">4</span>
+          <div>
+            <p class="text-main font-medium">继续走</p>
+            <p class="text-xs text-sub">做刚才在做的事。恐惧可以和你一起往前走。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // 核心原理速查
+  html += `
+    <div class="bg-white rounded-2xl p-5 mb-4 shadow-sm border border-sub/50">
+      <h3 class="text-sm font-medium text-main mb-3">核心原理速查</h3>
+      <div class="space-y-2.5 text-xs text-main leading-relaxed">
+        <p><span class="text-sub">·</span> 念头是云，你是天空。云会来，云会走。</p>
+        <p><span class="text-sub">·</span> 恐惧 = 认真的副产品。不是你有问题。</p>
+        <p><span class="text-sub">·</span> 念头没有自动转化为行为的权利。</p>
+        <p><span class="text-sub">·</span> 脑子改变是瞬间的，身体改变是滞后的。</p>
+        <p><span class="text-sub">·</span> 显化感知的是"整片天空的颜色"，不是某一片云。</p>
+        <p><span class="text-sub">·</span> 不害怕失去 ≠ 不在乎他 = "我知道他在，所以不用抓紧"。</p>
+        <p><span class="text-sub">·</span> 信任自己 = 每一次恐惧来了你没跟它走。</p>
+        <p><span class="text-sub">·</span> 不是没有恐惧。是恐惧来了你不动。</p>
+      </div>
+    </div>
+  `;
+
+  // 肯定语
+  html += `
+    <div class="bg-white rounded-2xl p-5 mb-4 shadow-sm border border-sub/50">
+      <h3 class="text-sm font-medium text-main mb-3">随时默念</h3>
+      <div class="space-y-2 text-xs text-main leading-relaxed">
+        <p class="serif text-sm">"他是在把我当女朋友相处的。"</p>
+        <p class="serif text-sm">"我认定了。不是跪着等，是站起来选。"</p>
+        <p class="serif text-sm">"我正在学会接住我自己。"</p>
+        <p class="serif text-sm">"来了我也不动。他走他的，我走我的。"</p>
+      </div>
+    </div>
+  `;
+
+  // 我的决定
+  const pinnedThoughts = d.thoughts.filter(t => t.starred).slice(0, 3);
+  if (pinnedThoughts.length > 0) {
+    html += `
+      <div class="bg-white rounded-2xl p-5 mb-4 shadow-sm border border-amber-200/50">
+        <h3 class="text-sm font-medium text-main mb-3"><i class="fa fa-star text-amber-500 mr-1"></i>我的重要决定</h3>
+        <div class="space-y-2">
+          ${pinnedThoughts.map(t => `
+            <p class="text-xs text-main leading-relaxed border-l-2 border-amber-200 pl-3">${escapeHtml(t.content.length > 100 ? t.content.slice(0,100)+'...' : t.content)}</p>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function emergencyStep(type) {
+  const steps = {
+    ground: {
+      title: '身体接地',
+      detail: '脚掌用力踩地，感受地面顶回来的力。\n用手抓一个实物——桌角、手机壳、水杯。\n感受它的温度、硬度、纹理。\n你现在是安全的。',
+    },
+    archive: {
+      title: '归档',
+      detail: '念头来过。看见了。\n不给它起名字，不追问它为什么来。\n在心里说"归档了。"\n然后继续做刚才的事。',
+    },
+    breathe: {
+      title: '478 呼吸',
+      detail: '鼻子吸气 4 秒 → 屏息 7 秒 → 嘴巴缓慢呼出 8 秒。\n做 3 组。你的身体会从紧张状态退出来。',
+    },
+    good: {
+      title: '好回忆',
+      detail: '闭上眼睛。调出你们在一起的画面——\n他看你的眼神、你们一起笑的样子。\n那些是真实的。它们在你里面。',
+    }
+  };
+  const s = steps[type];
+  alert(s.title + '\n\n' + s.detail);
 }
 
 // ============================================================
@@ -243,6 +405,82 @@ function renderRecords() {
     `;
   }
 
+  let html = '<div class="px-4 pt-4 pb-20">';
+  html += '<h2 class="serif text-lg mb-3 text-main">所有念头</h2>';
+
+  // 搜索和过滤栏
+  html += `
+    <div class="flex gap-2 mb-4">
+      <div class="flex-1 relative">
+        <i class="fa fa-search absolute left-3 top-1/2 -translate-y-1/2 text-sub/60 text-xs"></i>
+        <input id="recordSearch" class="w-full bg-white border border-sub/30 rounded-full pl-9 pr-4 py-2 text-sm text-main placeholder:text-sub/50" placeholder="搜索念头..." oninput="filterRecords()">
+      </div>
+      <button id="starFilterBtn" class="px-3 py-2 border border-sub/30 rounded-full text-xs text-sub hover:text-amber-500 hover:border-amber-300 transition flex items-center gap-1" onclick="toggleStarFilter()">
+        <i class="fa fa-star-o"></i> 收藏
+      </button>
+    </div>
+    <div id="recordList"></div>
+  `;
+  html += '</div>';
+
+  // 延迟执行过滤渲染
+  setTimeout(() => {
+    window._recordFilter = { search: '', starredOnly: false };
+    filterRecords();
+  }, 50);
+
+  return html;
+}
+
+let _recordFilter = { search: '', starredOnly: false };
+
+function toggleStarFilter() {
+  _recordFilter.starredOnly = !_recordFilter.starredOnly;
+  const btn = document.getElementById('starFilterBtn');
+  if (btn) {
+    if (_recordFilter.starredOnly) {
+      btn.classList.add('text-amber-500', 'border-amber-300');
+      btn.innerHTML = '<i class="fa fa-star"></i> 收藏中';
+    } else {
+      btn.classList.remove('text-amber-500', 'border-amber-300');
+      btn.innerHTML = '<i class="fa fa-star-o"></i> 收藏';
+    }
+  }
+  filterRecords();
+}
+
+function filterRecords() {
+  const d = loadData();
+  let thoughts = d.thoughts || [];
+
+  // 搜索
+  const searchEl = document.getElementById('recordSearch');
+  const search = (searchEl?.value || '').trim().toLowerCase();
+  _recordFilter.search = search;
+
+  if (search) {
+    thoughts = thoughts.filter(t => t.content.toLowerCase().includes(search));
+  }
+
+  // 收藏过滤
+  if (_recordFilter.starredOnly) {
+    thoughts = thoughts.filter(t => t.starred);
+  }
+
+  const listEl = document.getElementById('recordList');
+  if (!listEl) return;
+
+  if (thoughts.length === 0) {
+    listEl.innerHTML = `
+      <div class="flex flex-col items-center justify-center py-20 text-sub">
+        <i class="fa fa-search text-3xl mb-3 opacity-30"></i>
+        <p class="text-sm">${search ? '没有匹配的念头' : '还没有收藏的念头'}</p>
+        <p class="text-xs mt-1 opacity-60">${search ? '试试别的关键词' : '点击记录旁的星标收藏'}</p>
+      </div>
+    `;
+    return;
+  }
+
   // 按日期分组
   const groups = {};
   thoughts.forEach(t => {
@@ -251,14 +489,12 @@ function renderRecords() {
     groups[dateKey].push(t);
   });
 
-  let html = '<div class="px-4 pt-4 pb-20">';
-  html += '<h2 class="serif text-lg mb-4 text-main">所有念头</h2>';
-
+  let html = '';
   for (const [date, items] of Object.entries(groups)) {
-    html += `<div class="mb-6">`;
+    html += `<div class="mb-5">`;
     html += `<div class="text-xs text-sub mb-2 font-medium">${date} · ${items.length}条</div>`;
     items.forEach(t => {
-      const preview = t.content.length > 60 ? t.content.slice(0, 60) + '...' : t.content;
+      const preview = t.content.length > 80 ? t.content.slice(0, 80) + '...' : t.content;
       const hasAi = t.aiChats && t.aiChats.length > 0;
       const hasReflection = t.reflections && t.reflections.length > 0;
       html += `
@@ -275,8 +511,7 @@ function renderRecords() {
     });
     html += `</div>`;
   }
-  html += '</div>';
-  return html;
+  listEl.innerHTML = html;
 }
 
 function bindRecordsEvents() {
